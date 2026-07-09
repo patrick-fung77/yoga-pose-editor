@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Asana Studio — Pose Capture Editor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#171c19;        /* studio-at-dusk background */
+    --panel:#212823;
+    --panel-2:#2a332d;
+    --line:#3a453e;
+    --sage:#a8c3ae;       /* accent */
+    --sage-dim:#6e857a;
+    --sand:#eae3d6;       /* primary text */
+    --sand-dim:#a89f8f;
+    --record:#e07856;
+    --ok:#8fbf9a;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--ink);color:var(--sand);
+    font-family:'Outfit',sans-serif;font-weight:300;
+    min-height:100vh;
+  }
+  header{
+    display:flex;align-items:baseline;gap:16px;
+    padding:20px 28px 14px;border-bottom:1px solid var(--line);
+  }
+  header h1{
+    font-family:'Fraunces',serif;font-weight:600;font-size:22px;
+    letter-spacing:.2px;color:var(--sand);
+  }
+  header .sub{color:var(--sage-dim);font-size:13px;letter-spacing:.4px}
+  header .spacer{flex:1}
+  .hdr-btn{
+    background:none;border:1px solid var(--line);color:var(--sand-dim);
+    padding:7px 14px;border-radius:99px;font-family:inherit;font-size:13px;
+    cursor:pointer;transition:.2s;
+  }
+  .hdr-btn:hover{border-color:var(--sage);color:var(--sage)}
+
+  main{
+    display:grid;grid-template-columns:1fr 1fr;gap:18px;
+    padding:18px 28px;max-width:1500px;margin:0 auto;
+  }
+  @media(max-width:980px){main{grid-template-columns:1fr}}
+
+  .panel{
+    background:var(--panel);border:1px solid var(--line);
+    border-radius:var(--radius);overflow:hidden;
+  }
+  .panel h2{
+    font-family:'Fraunces',serif;font-weight:600;font-size:15px;
+    padding:14px 18px 0;color:var(--sage);letter-spacing:.3px;
+  }
+  .panel .body{padding:14px 18px 18px}
+
+  /* Camera */
+  .cam-wrap{position:relative;background:#0d100e;aspect-ratio:4/3}
+  .cam-wrap video,.cam-wrap canvas{
+    position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
+    transform:scaleX(-1); /* mirror for natural feel */
+  }
+  .cam-overlay{
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    pointer-events:none;
+  }
+  .countdown{
+    font-family:'Fraunces',serif;font-size:120px;font-weight:600;color:var(--sand);
+    text-shadow:0 4px 30px rgba(0,0,0,.6);opacity:0;transition:opacity .2s;
+  }
+  .countdown.show{opacity:1}
+  .capturing-badge{
+    position:absolute;top:14px;left:14px;display:none;align-items:center;gap:8px;
+    background:rgba(224,120,86,.15);border:1px solid var(--record);
+    color:var(--record);padding:5px 12px;border-radius:99px;font-size:12px;letter-spacing:.5px;
+  }
+  .capturing-badge.show{display:flex}
+  .capturing-badge .dot{width:8px;height:8px;border-radius:50%;background:var(--record);animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.3}}
+  .cam-status{
+    position:absolute;bottom:12px;left:14px;font-size:12px;color:var(--sand-dim);
+    background:rgba(13,16,14,.7);padding:4px 10px;border-radius:99px;
+  }
+  .controls{display:flex;gap:10px;padding:14px 18px;align-items:center;flex-wrap:wrap}
+  .btn{
+    font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;
+    border-radius:99px;padding:11px 22px;border:none;transition:.2s;
+  }
+  .btn-primary{background:var(--sage);color:var(--ink)}
+  .btn-primary:hover{background:#bcd6c2}
+  .btn-primary:disabled{background:var(--sage-dim);opacity:.4;cursor:default}
+  .btn-ghost{background:none;border:1px solid var(--line);color:var(--sand-dim)}
+  .btn-ghost:hover{border-color:var(--sage);color:var(--sage)}
+  select{
+    background:var(--panel-2);border:1px solid var(--line);color:var(--sand);
+    font-family:inherit;font-size:13px;padding:9px 12px;border-radius:8px;
+  }
+  .hint{font-size:12px;color:var(--sand-dim);line-height:1.5;padding:0 18px 16px}
+
+  /* 3D preview */
+  #viewer{width:100%;aspect-ratio:4/3;background:#0d100e;cursor:grab;display:block}
+  #viewer:active{cursor:grabbing}
+  .viewer-hint{font-size:11px;color:var(--sage-dim);text-align:center;padding:6px 0 2px}
+
+  /* Metadata form */
+  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .form-grid .full{grid-column:1/-1}
+  label{display:block;font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:var(--sage-dim);margin-bottom:5px}
+  input[type=text],input[type=number],textarea{
+    width:100%;background:var(--panel-2);border:1px solid var(--line);
+    color:var(--sand);font-family:inherit;font-size:14px;font-weight:300;
+    padding:10px 12px;border-radius:8px;
+  }
+  input:focus,textarea:focus,select:focus{outline:none;border-color:var(--sage)}
+  textarea{resize:vertical;min-height:56px}
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .chip{
+    font-size:12.5px;padding:6px 13px;border-radius:99px;cursor:pointer;
+    border:1px solid var(--line);color:var(--sand-dim);background:none;
+    font-family:inherit;transition:.15s;
+  }
+  .chip.on{background:var(--sage);color:var(--ink);border-color:var(--sage);font-weight:500}
+  .angles{
+    display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:4px;
+  }
+  .angle-card{
+    background:var(--panel-2);border-radius:8px;padding:8px 10px;text-align:center;
+  }
+  .angle-card .v{font-family:'Fraunces',serif;font-size:17px;color:var(--sage)}
+  .angle-card .k{font-size:10px;color:var(--sand-dim);letter-spacing:.5px;margin-top:2px}
+
+  /* Library */
+  #library{grid-column:1/-1}
+  .lib-grid{
+    display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px;
+  }
+  .pose-card{
+    background:var(--panel-2);border:1px solid var(--line);border-radius:12px;
+    overflow:hidden;transition:.2s;
+  }
+  .pose-card:hover{border-color:var(--sage-dim)}
+  .pose-card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:#0d100e}
+  .pose-card .info{padding:10px 12px}
+  .pose-card .name{font-family:'Fraunces',serif;font-size:14.5px;font-weight:600}
+  .pose-card .meta{font-size:11px;color:var(--sand-dim);margin-top:3px;line-height:1.5}
+  .pose-card .actions{display:flex;gap:6px;padding:0 12px 12px}
+  .mini-btn{
+    flex:1;font-size:11.5px;padding:6px 0;border-radius:7px;cursor:pointer;
+    background:none;border:1px solid var(--line);color:var(--sand-dim);font-family:inherit;
+  }
+  .mini-btn:hover{border-color:var(--sage);color:var(--sage)}
+  .mini-btn.danger:hover{border-color:var(--record);color:var(--record)}
+  .empty{
+    color:var(--sand-dim);font-size:13.5px;padding:26px;text-align:center;
+    border:1px dashed var(--line);border-radius:12px;line-height:1.7;
+  }
+  .toast{
+    position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);
+    background:var(--sage);color:var(--ink);font-weight:500;font-size:14px;
+    padding:11px 22px;border-radius:99px;transition:.3s;z-index:99;
+  }
+  .toast.show{transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Asana Studio</h1>
+  <span class="sub">pose capture editor</span>
+  <div class="spacer"></div>
+  <button class="hdr-btn" id="exportBtn">Export library (JSON)</button>
+  <button class="hdr-btn" id="importBtn">Import</button>
+  <input type="file" id="importFile" accept=".json" style="display:none">
+</header>
+
+<main>
+  <!-- CAMERA -->
+  <section class="panel">
+    <h2>Camera</h2>
+    <div class="body" style="padding-bottom:0">
+      <div class="cam-wrap">
+        <video id="video" autoplay playsinline muted></video>
+        <canvas id="skeletonCanvas"></canvas>
+        <div class="cam-overlay"><div class="countdown" id="countdown"></div></div>
+        <div class="capturing-badge" id="capturingBadge"><span class="dot"></span>Capturing — hold the pose</div>
+        <div class="cam-status" id="camStatus">Loading pose model…</div>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="btn btn-primary" id="captureBtn" disabled>Capture pose</button>
+      <select id="delaySelect">
+        <option value="3">3 s countdown</option>
+        <option value="5" selected>5 s countdown</option>
+        <option value="10">10 s countdown</option>
+      </select>
+      <select id="cameraSelect" title="Camera"></select>
+    </div>
+    <div class="hint">
+      Tips for clean capture: even lighting, fitted clothing, whole body in frame, camera at hip height.
+      The capture averages 2 seconds of frames — hold steady. For asymmetric poses, capture left and right sides separately.
+    </div>
+  </section>
+
+  <!-- 3D PREVIEW -->
+  <section class="panel">
+    <h2>3D skeleton preview</h2>
+    <div class="body" style="padding-bottom:8px">
+      <canvas id="viewer"></canvas>
+      <div class="viewer-hint">drag to rotate · scroll to zoom · this is the captured pose in 3D</div>
+    </div>
+  </section>
+
+  <!-- METADATA -->
+  <section class="panel" style="grid-column:1/-1">
+    <h2>Save to library</h2>
+    <div class="body">
+      <div class="form-grid">
+        <div>
+          <label>Pose name</label>
+          <input type="text" id="poseName" placeholder="e.g. Thread the Needle (right)">
+        </div>
+        <div>
+          <label>Sanskrit name (optional)</label>
+          <input type="text" id="sanskritName" placeholder="e.g. Parsva Balasana">
+        </div>
+        <div class="full">
+          <label>Target areas</label>
+          <div class="chips" id="targetChips"></div>
+        </div>
+        <div>
+          <label>Difficulty</label>
+          <select id="difficulty" style="width:100%">
+            <option>Beginner</option><option>Intermediate</option><option>Advanced</option>
+          </select>
+        </div>
+        <div>
+          <label>Default hold (seconds)</label>
+          <input type="number" id="holdSeconds" value="30" min="5" max="300">
+        </div>
+        <div class="full">
+          <label>Teaching notes / breath cues (optional)</label>
+          <textarea id="notes" placeholder="e.g. Inhale to lengthen the spine, exhale to deepen the twist. Keep hips square."></textarea>
+        </div>
+        <div class="full">
+          <label>Captured joint angles</label>
+          <div class="angles" id="anglesGrid"><div class="empty" style="grid-column:1/-1;padding:14px">No capture yet</div></div>
+        </div>
+        <div class="full" style="display:flex;gap:10px">
+          <button class="btn btn-primary" id="saveBtn" disabled>Save pose to library</button>
+          <button class="btn btn-ghost" id="discardBtn" disabled>Discard capture</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LIBRARY -->
+  <section class="panel" id="library">
+    <h2>Pose library <span id="libCount" style="color:var(--sand-dim);font-family:'Outfit';font-weight:300;font-size:13px"></span></h2>
+    <div class="body">
+      <div class="lib-grid" id="libGrid"></div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module">
+import { PoseLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+/* ---------------- constants ---------------- */
+const TARGETS = ["Shoulders","Neck","Upper back","Lower back","Spine / twist","Hips","Hamstrings","Quads","Core","Chest","Balance","Relaxation"];
+const CONNECTIONS = [
+  [11,12],[11,13],[13,15],[12,14],[14,16],          // arms + shoulder line
+  [11,23],[12,24],[23,24],                          // torso
+  [23,25],[25,27],[27,29],[27,31],                  // left leg
+  [24,26],[26,28],[28,30],[28,32],                  // right leg
+  [0,11],[0,12]                                     // head to shoulders (approx neck)
+];
+const ANGLE_DEFS = [
+  {k:"L elbow",  a:11,b:13,c:15}, {k:"R elbow",  a:12,b:14,c:16},
+  {k:"L shoulder",a:13,b:11,c:23},{k:"R shoulder",a:14,b:12,c:24},
+  {k:"L hip",    a:11,b:23,c:25}, {k:"R hip",    a:12,b:24,c:26},
+  {k:"L knee",   a:23,b:25,c:27}, {k:"R knee",   a:24,b:26,c:28},
+];
+
+/* ---------------- state ---------------- */
+let landmarker=null, lastResult=null, currentCapture=null;
+let library = JSON.parse(localStorage.getItem("asana-library")||"[]");
+const selectedTargets = new Set();
+
+/* ---------------- dom ---------------- */
+const $ = id=>document.getElementById(id);
+const video=$("video"), skCanvas=$("skeletonCanvas"), skCtx=skCanvas.getContext("2d");
+const toast=(msg)=>{ $("toast").textContent=msg; $("toast").classList.add("show"); setTimeout(()=>$("toast").classList.remove("show"),2200); };
+
+/* target chips */
+TARGETS.forEach(t=>{
+  const b=document.createElement("button");
+  b.className="chip"; b.textContent=t;
+  b.onclick=()=>{ b.classList.toggle("on"); b.classList.contains("on")?selectedTargets.add(t):selectedTargets.delete(t); };
+  $("targetChips").appendChild(b);
+});
+
+/* ---------------- camera ---------------- */
+async function listCameras(){
+  const devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="videoinput");
+  $("cameraSelect").innerHTML=devices.map((d,i)=>`<option value="${d.deviceId}">${d.label||"Camera "+(i+1)}</option>`).join("");
+}
+async function startCamera(deviceId){
+  const stream=await navigator.mediaDevices.getUserMedia({video:{deviceId:deviceId?{exact:deviceId}:undefined,width:{ideal:1280},height:{ideal:960}}});
+  video.srcObject=stream;
+  await new Promise(r=>video.onloadedmetadata=r);
+  skCanvas.width=video.videoWidth; skCanvas.height=video.videoHeight;
+  listCameras();
+}
+$("cameraSelect").onchange=e=>startCamera(e.target.value);
+
+/* ---------------- mediapipe ---------------- */
+async function initModel(){
+  const fileset=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  landmarker=await PoseLandmarker.createFromOptions(fileset,{
+    baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task",delegate:"GPU"},
+    runningMode:"VIDEO", numPoses:1
+  });
+  $("camStatus").textContent="Ready — tracking live";
+  $("captureBtn").disabled=false;
+  requestAnimationFrame(loop);
+}
+let lastVideoTime=-1;
+function loop(){
+  if(video.readyState>=2 && video.currentTime!==lastVideoTime){
+    lastVideoTime=video.currentTime;
+    lastResult=landmarker.detectForVideo(video, performance.now());
+    drawSkeleton();
+  }
+  requestAnimationFrame(loop);
+}
+function drawSkeleton(){
+  skCtx.clearRect(0,0,skCanvas.width,skCanvas.height);
+  const lm=lastResult?.landmarks?.[0];
+  if(!lm){ $("camStatus").textContent="No body detected"; return; }
+  $("camStatus").textContent="Tracking · full body "+(lm.every(p=>p.visibility===undefined||p.visibility>.5)?"visible":"partially visible");
+  skCtx.lineWidth=3; skCtx.strokeStyle="rgba(168,195,174,.9)"; skCtx.fillStyle="#eae3d6";
+  CONNECTIONS.forEach(([a,b])=>{
+    skCtx.beginPath();
+    skCtx.moveTo(lm[a].x*skCanvas.width, lm[a].y*skCanvas.height);
+    skCtx.lineTo(lm[b].x*skCanvas.width, lm[b].y*skCanvas.height);
+    skCtx.stroke();
+  });
+  lm.forEach(p=>{ skCtx.beginPath(); skCtx.arc(p.x*skCanvas.width,p.y*skCanvas.height,4,0,7); skCtx.fill(); });
+}
+
+/* ---------------- capture ---------------- */
+$("captureBtn").onclick=async ()=>{
+  $("captureBtn").disabled=true;
+  const delay=+$("delaySelect").value;
+  for(let i=delay;i>0;i--){
+    $("countdown").textContent=i; $("countdown").classList.add("show");
+    await new Promise(r=>setTimeout(r,1000));
+  }
+  $("countdown").classList.remove("show");
+  $("capturingBadge").classList.add("show");
+
+  // collect frames for 2s
+  const frames=[];
+  const t0=performance.now();
+  while(performance.now()-t0<2000){
+    if(lastResult?.worldLandmarks?.[0]) frames.push({world:lastResult.worldLandmarks[0].map(p=>({...p})), norm:lastResult.landmarks[0].map(p=>({...p}))});
+    await new Promise(r=>setTimeout(r,66));
+  }
+  $("capturingBadge").classList.remove("show");
+  $("captureBtn").disabled=false;
+
+  if(frames.length<5){ toast("Capture failed — body not detected. Check framing."); return; }
+
+  // average landmarks
+  const avg=key=>frames[0][key].map((_,i)=>{
+    const p={x:0,y:0,z:0,visibility:0};
+    frames.forEach(f=>{ p.x+=f[key][i].x; p.y+=f[key][i].y; p.z+=f[key][i].z; p.visibility+=(f[key][i].visibility??1); });
+    return {x:p.x/frames.length, y:p.y/frames.length, z:p.z/frames.length, visibility:p.visibility/frames.length};
+  });
+  const world=avg("world"), norm=avg("norm");
+
+  // thumbnail: video frame + skeleton
+  const tc=document.createElement("canvas"); tc.width=480; tc.height=360;
+  const tx=tc.getContext("2d");
+  tx.translate(tc.width,0); tx.scale(-1,1); // mirror to match on-screen view
+  tx.drawImage(video,0,0,tc.width,tc.height);
+  tx.strokeStyle="rgba(168,195,174,.95)"; tx.lineWidth=2.5;
+  CONNECTIONS.forEach(([a,b])=>{ tx.beginPath(); tx.moveTo(norm[a].x*tc.width,norm[a].y*tc.height); tx.lineTo(norm[b].x*tc.width,norm[b].y*tc.height); tx.stroke(); });
+
+  currentCapture={ worldLandmarks:world, landmarks:norm, angles:computeAngles(world), thumbnail:tc.toDataURL("image/jpeg",.75), frames:frames.length };
+  renderAngles(currentCapture.angles);
+  renderPose3D(world);
+  $("saveBtn").disabled=false; $("discardBtn").disabled=false;
+  toast(`Captured — averaged ${frames.length} frames`);
+};
+
+function computeAngles(lm){
+  const ang=(A,B,C)=>{
+    const v1={x:A.x-B.x,y:A.y-B.y,z:A.z-B.z}, v2={x:C.x-B.x,y:C.y-B.y,z:C.z-B.z};
+    const dot=v1.x*v2.x+v1.y*v2.y+v1.z*v2.z;
+    const m=Math.hypot(v1.x,v1.y,v1.z)*Math.hypot(v2.x,v2.y,v2.z);
+    return Math.round(Math.acos(Math.min(1,Math.max(-1,dot/m)))*180/Math.PI);
+  };
+  return ANGLE_DEFS.map(d=>({k:d.k, v:ang(lm[d.a],lm[d.b],lm[d.c])}));
+}
+function renderAngles(angles){
+  $("anglesGrid").innerHTML=angles.map(a=>`<div class="angle-card"><div class="v">${a.v}°</div><div class="k">${a.k}</div></div>`).join("");
+}
+
+/* ---------------- 3D viewer ---------------- */
+const viewer=$("viewer");
+const renderer=new THREE.WebGLRenderer({canvas:viewer,antialias:true,alpha:true});
+const scene=new THREE.Scene();
+const camera3=new THREE.PerspectiveCamera(45,4/3,.1,100);
+camera3.position.set(0,0,3.2);
+scene.add(new THREE.AmbientLight(0xffffff,.7));
+const dl=new THREE.DirectionalLight(0xffffff,.6); dl.position.set(2,3,4); scene.add(dl);
+const grid=new THREE.GridHelper(3,12,0x3a453e,0x2a332d); grid.position.y=-1.05; scene.add(grid);
+const poseGroup=new THREE.Group(); scene.add(poseGroup);
+
+let joints=[], bones=[];
+function buildSkeleton(){
+  const jm=new THREE.MeshStandardMaterial({color:0xeae3d6});
+  const bm=new THREE.MeshStandardMaterial({color:0xa8c3ae});
+  for(let i=0;i<33;i++){
+    const s=new THREE.Mesh(new THREE.SphereGeometry(.028,12,12),jm);
+    poseGroup.add(s); joints.push(s);
+  }
+  CONNECTIONS.forEach(()=>{
+    const c=new THREE.Mesh(new THREE.CylinderGeometry(.014,.014,1,8),bm);
+    poseGroup.add(c); bones.push(c);
+  });
+  poseGroup.visible=false;
+}
+buildSkeleton();
+
+function renderPose3D(world){
+  const pts=world.map(p=>new THREE.Vector3(p.x*1.9, -p.y*1.9, -p.z*1.9)); // flip y/z, scale up
+  joints.forEach((j,i)=>j.position.copy(pts[i]));
+  CONNECTIONS.forEach(([a,b],i)=>{
+    const mid=pts[a].clone().add(pts[b]).multiplyScalar(.5);
+    const dir=pts[b].clone().sub(pts[a]);
+    bones[i].position.copy(mid);
+    bones[i].scale.set(1,dir.length(),1);
+    bones[i].quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.clone().normalize());
+  });
+  poseGroup.visible=true;
+}
+
+/* drag rotate + zoom */
+let dragging=false,px=0,py=0;
+viewer.addEventListener("pointerdown",e=>{dragging=true;px=e.clientX;py=e.clientY});
+window.addEventListener("pointerup",()=>dragging=false);
+window.addEventListener("pointermove",e=>{
+  if(!dragging)return;
+  poseGroup.rotation.y+=(e.clientX-px)*.008;
+  poseGroup.rotation.x+=(e.clientY-py)*.008;
+  px=e.clientX;py=e.clientY;
+});
+viewer.addEventListener("wheel",e=>{e.preventDefault();camera3.position.z=Math.min(6,Math.max(1.5,camera3.position.z+e.deltaY*.002));},{passive:false});
+
+function resizeViewer(){
+  const w=viewer.clientWidth||600;
+  renderer.setSize(w,w*.75,false);
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+}
+window.addEventListener("resize",resizeViewer);
+(function animate(){ resizeViewer(); renderer.render(scene,camera3); requestAnimationFrame(animate); })();
+
+/* ---------------- save / library ---------------- */
+$("saveBtn").onclick=()=>{
+  if(!currentCapture) return;
+  const name=$("poseName").value.trim();
+  if(!name){ toast("Give the pose a name first"); $("poseName").focus(); return; }
+  library.push({
+    id:Date.now().toString(36),
+    name, sanskrit:$("sanskritName").value.trim(),
+    targets:[...selectedTargets],
+    difficulty:$("difficulty").value,
+    holdSeconds:+$("holdSeconds").value||30,
+    notes:$("notes").value.trim(),
+    angles:currentCapture.angles,
+    worldLandmarks:currentCapture.worldLandmarks,
+    landmarks:currentCapture.landmarks,
+    thumbnail:currentCapture.thumbnail,
+    createdAt:new Date().toISOString()
+  });
+  persist(); renderLibrary();
+  toast(`"${name}" saved to library`);
+  $("poseName").value=""; $("sanskritName").value=""; $("notes").value="";
+  currentCapture=null; $("saveBtn").disabled=true; $("discardBtn").disabled=true;
+};
+$("discardBtn").onclick=()=>{
+  currentCapture=null; poseGroup.visible=false;
+  $("anglesGrid").innerHTML='<div class="empty" style="grid-column:1/-1;padding:14px">No capture yet</div>';
+  $("saveBtn").disabled=true; $("discardBtn").disabled=true;
+};
+
+function persist(){
+  try{ localStorage.setItem("asana-library",JSON.stringify(library)); }
+  catch(e){ toast("Storage full — export your library to JSON and clear old poses."); }
+}
+function renderLibrary(){
+  $("libCount").textContent=library.length?`· ${library.length} pose${library.length>1?"s":""}`:"";
+  if(!library.length){
+    $("libGrid").innerHTML='<div class="empty" style="grid-column:1/-1">No poses yet.<br>Capture your first pose above — it will appear here.</div>';
+    return;
+  }
+  $("libGrid").innerHTML=library.map(p=>`
+    <div class="pose-card">
+      <img src="${p.thumbnail}" alt="${p.name}">
+      <div class="info">
+        <div class="name">${p.name}</div>
+        <div class="meta">${p.sanskrit?p.sanskrit+" · ":""}${p.difficulty} · ${p.holdSeconds}s hold${p.targets.length?"<br>"+p.targets.join(", "):""}</div>
+      </div>
+      <div class="actions">
+        <button class="mini-btn" data-view="${p.id}">View 3D</button>
+        <button class="mini-btn danger" data-del="${p.id}">Delete</button>
+      </div>
+    </div>`).join("");
+  $("libGrid").querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{
+    const p=library.find(x=>x.id===b.dataset.view);
+    renderPose3D(p.worldLandmarks); renderAngles(p.angles);
+    window.scrollTo({top:0,behavior:"smooth"});
+  });
+  $("libGrid").querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{
+    const p=library.find(x=>x.id===b.dataset.del);
+    if(confirm(`Delete "${p.name}"?`)){ library=library.filter(x=>x.id!==p.id); persist(); renderLibrary(); }
+  });
+}
+
+/* ---------------- export / import ---------------- */
+$("exportBtn").onclick=()=>{
+  const blob=new Blob([JSON.stringify({version:1,exported:new Date().toISOString(),poses:library},null,2)],{type:"application/json"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download=`yoga-pose-library-${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+};
+$("importBtn").onclick=()=>$("importFile").click();
+$("importFile").onchange=async e=>{
+  const file=e.target.files[0]; if(!file)return;
+  try{
+    const data=JSON.parse(await file.text());
+    const poses=data.poses||data;
+    const existing=new Set(library.map(p=>p.id));
+    let added=0;
+    poses.forEach(p=>{ if(!existing.has(p.id)){ library.push(p); added++; } });
+    persist(); renderLibrary(); toast(`Imported ${added} pose${added!==1?"s":""}`);
+  }catch(err){ toast("Import failed — invalid file"); }
+  e.target.value="";
+};
+
+/* ---------------- boot ---------------- */
+renderLibrary();
+try{
+  await startCamera();
+  await initModel();
+}catch(err){
+  $("camStatus").textContent="Camera unavailable — allow camera access and reload";
+  console.error(err);
+}
+</script>
+</body>
+</html>
